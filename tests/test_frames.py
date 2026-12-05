@@ -143,6 +143,27 @@ class TestGeneralFrameBehaviour:
         assert decoded.data == b'hello'
         assert decoded.pad_length == pad_length
 
+    @pytest.mark.parametrize('frame_type', [DataFrame, HeadersFrame])
+    def test_unpadded_frames_reuse_exact_bytes(self, frame_type):
+        data = b'abc'
+        f = frame_type(1, data=data, pad_length=1)
+
+        assert f.serialize_body() is data
+
+    @pytest.mark.parametrize('frame_type', [DataFrame, HeadersFrame])
+    def test_unpadded_frames_use_buffer_length_for_bytes_subclasses(self, frame_type):
+        class BytesWithCustomLength(bytes):
+            def __len__(self) -> int:
+                return 0
+
+        f = frame_type(1, data=BytesWithCustomLength(b'abc'))
+
+        wire = f.serialize()
+        _, length = Frame.parse_frame_header(wire[:9])
+
+        assert length == 3
+        assert wire[9:] == b'abc'
+
 
 class TestDataFrame:
     payload = b'\x00\x00\x08\x00\x01\x00\x00\x00\x01testdata'
