@@ -38,9 +38,6 @@ _STRUCT_L = struct.Struct(">L")
 _STRUCT_H = struct.Struct(">H")
 _STRUCT_B = struct.Struct(">B")
 
-# Use one object for absent fields so serializers can check by identity.
-_EMPTY_BYTES = b""
-
 
 class Frame:
     """
@@ -212,7 +209,7 @@ class Padding:
     def serialize_padding_data(self) -> bytes:
         if "PADDED" in self.flags:  # type: ignore
             return _STRUCT_B.pack(self.pad_length)
-        return _EMPTY_BYTES
+        return b""
 
     def parse_padding_data(self, data: memoryview) -> int:
         if "PADDED" in self.flags:  # type: ignore
@@ -307,14 +304,14 @@ class DataFrame(Padding, Frame):
         if isinstance(self.data, memoryview):
             self.data = self.data.tobytes()
 
-        if padding_data is _EMPTY_BYTES:
+        if not padding_data:
             if type(self.data) is bytes:
                 return self.data
 
             # Join the buffer so the frame header uses its actual length.
             return b"".join((self.data,))
 
-        padding = b"\0" * self.pad_length if "PADDED" in self.flags else b""
+        padding = b"\0" * self.pad_length
         return b"".join((padding_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
@@ -757,15 +754,15 @@ class HeadersFrame(Padding, Priority, Frame):
         if "PRIORITY" in self.flags:
             priority_data = self.serialize_priority_data()
         else:
-            priority_data = _EMPTY_BYTES
+            priority_data = b""
 
-        if padding_data is _EMPTY_BYTES:
-            if priority_data is _EMPTY_BYTES and type(self.data) is bytes:
+        if not padding_data:
+            if not priority_data and type(self.data) is bytes:
                 return self.data
 
             return b"".join((priority_data, self.data))
 
-        padding = b"\0" * self.pad_length if "PADDED" in self.flags else b""
+        padding = b"\0" * self.pad_length
         return b"".join((padding_data, priority_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
